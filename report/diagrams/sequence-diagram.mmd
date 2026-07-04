@@ -1,0 +1,36 @@
+sequenceDiagram
+    autonumber
+    title Sequence Diagram - Mark Attendance (Concurrent Clients)
+
+    actor FacultyA
+    actor FacultyB
+    participant GUI_A as AttendanceGUI (Client A)
+    participant GUI_B as AttendanceGUI (Client B)
+    participant Client as AttendanceClient (stub)
+    participant Registry
+    participant Server as AttendanceServiceImpl
+    participant DB as AttendanceDatabase
+
+    FacultyA->>GUI_A: click "Mark PRESENT", id=CSE-001
+    GUI_A->>Client: markAttendance("CSE-001", PRESENT, "FA")
+    Client->>Registry: lookup("AttendanceService")
+    Registry-->>Client: remote stub
+    Client->>Server: (RMI) markAttendance(...)
+    Server->>DB: bucket = computeIfAbsent("CSE-001")
+    DB->>DB: writeLock().lock(); records.add(record)
+    DB-->>Server: ok
+    Server-->>Client: "Recorded Present ..."
+    Client-->>GUI_A: confirmation
+    GUI_A->>GUI_A: appendOutput() / setStatus()
+
+    rect rgb(245,245,250)
+    Note over DB: Concurrent request from second faculty
+    FacultyB->>GUI_B: click "Mark ABSENT", id=CSE-001
+    GUI_B->>Client: markAttendance("CSE-001", ABSENT, "FB")
+    Client->>Server: (RMI) markAttendance(...)
+    Server->>DB: same bucket, blocks on writeLock
+    Note over DB: ReadWriteLock - only one writer,\nreaders (history, percentage) stay concurrent
+    DB-->>Server: ok; records.add(...) returned
+    Server-->>Client: "Recorded Absent ..."
+    Client-->>GUI_B: confirmation
+    end

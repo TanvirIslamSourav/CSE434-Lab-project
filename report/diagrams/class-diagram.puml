@@ -1,0 +1,140 @@
+@startuml ClassDiagram
+
+title Distributed Attendance Management System - Class Diagram
+
+package "common" {
+    enum AttendanceStatus <<enum>> {
+        PRESENT
+        ABSENT
+        +getDisplayName() : String
+        +fromString(raw: String) : AttendanceStatus
+    }
+
+    class AttendanceRecord <<Serializable>> {
+        - status     : AttendanceStatus
+        - timestamp  : LocalDateTime
+        - recordedBy : String
+        +getStatus()      : AttendanceStatus
+        +getTimestamp()   : LocalDateTime
+        +getRecordedBy()  : String
+        +toString() : String
+    }
+
+    class StudentAttendance <<Serializable>> {
+        - studentId : String
+        - records   : List<AttendanceRecord>
+        +getStudentId()          : String
+        +getRecords()            : List<AttendanceRecord>
+        +getPresentCount()       : long
+        +getAbsentCount()        : long
+        +getTotalCount()         : long
+        +getAttendancePercentage(): double
+    }
+
+    interface AttendanceService <<Remote>> {
+        +RMI_NAME : String
+        +markAttendance(id, status, by): String
+        +getAttendanceHistory(id)     : StudentAttendance
+        +getAttendancePercentage(id)  : double
+        +getAllAttendanceRecords()    : List<StudentAttendance>
+        +ping()                       : long
+        +getServerName()              : String
+    }
+}
+
+package "server" {
+    class AttendanceDatabase {
+        - store : ConcurrentHashMap<String, StudentBucket>
+        +markAttendance(id, status, by)            : String
+        +getAttendanceHistory(id)                  : StudentAttendance
+        +getAttendancePercentage(id)               : double
+        +getAllAttendanceRecords()                 : List<StudentAttendance>
+        +studentCount()                            : int
+    }
+    note right of AttendanceDatabase::StudentBucket
+      Inner class - per-student
+      ReentrantReadWriteLock
+      guards ArrayList<AttendanceRecord>
+    end note
+
+    class AttendanceServiceImpl <<UnicastRemoteObject>> {
+        - database : AttendanceDatabase
+        - serverName : String
+        - startTimeMillis : long
+        +ping()                  : long
+        +getServerName()         : String
+    }
+
+    class AttendanceServer {
+        - port : int
+        - serverName : String
+        - registry : Registry
+        +start() : void
+        +waitForShutdown() : void
+        +stop()  : void
+    }
+
+    class ServerLauncher {
+        +{static} main(args: String[]) : void
+    }
+}
+
+package "client" {
+    class AttendanceClient {
+        - host : String
+        - port : int
+        - clientTag : String
+        - stubRef : AtomicReference<AttendanceService>
+        +connect() / reconnect() : void
+        +markAttendance(...)     : String
+        +getHistory(...)         : StudentAttendance
+        +getPercentage(...)      : double
+        +getAllRecords()         : List<StudentAttendance>
+        +ping()                  : long
+    }
+
+    class AttendanceGUI <<JFrame>> {
+        - studentIdField  : JTextField
+        - presentButton   : JButton
+        - absentButton    : JButton
+        - historyButton   : JButton
+        - percentageButton: JButton
+        - viewAllButton   : JButton
+        - reconnectButton : JButton
+        - outputArea      : JTextArea
+        - statusLabel     : JLabel
+        - connectionLabel : JLabel
+        +show() : void
+    }
+
+    class ClientLauncher {
+        +{static} main(args: String[]) : void
+    }
+}
+
+package "scripts" {
+    class SmokeTest {
+        +{static} main(args: String[]) : void
+    }
+}
+
+' ----- Relationships -----
+AttendanceRecord   *-- AttendanceStatus
+StudentAttendance  "1" o-- "*" AttendanceRecord
+AttendanceService  <|.. AttendanceServiceImpl
+AttendanceServiceImpl --> AttendanceDatabase
+AttendanceDatabase ..> AttendanceRecord
+AttendanceDatabase ..> StudentAttendance
+AttendanceServer   --> AttendanceServiceImpl
+AttendanceServer   --> AttendanceDatabase
+ServerLauncher     --> AttendanceServer
+
+AttendanceClient   --> AttendanceService : uses (RMI stub)
+AttendanceGUI      --> AttendanceClient
+ClientLauncher     --> AttendanceClient
+ClientLauncher     --> AttendanceGUI
+SmokeTest          --> AttendanceService
+SmokeTest          --> AttendanceDatabase
+SmokeTest          --> AttendanceServiceImpl
+
+@enduml

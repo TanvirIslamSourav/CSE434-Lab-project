@@ -1,0 +1,189 @@
+============================================================================
+Distributed Attendance Management System - Diagram Pack (ASCII fallback)
+============================================================================
+
+------------------------------------------------------------------------
+1. CLASS DIAGRAM (mirrors report/diagrams/class-diagram.puml)
+------------------------------------------------------------------------
+
+  +-----------------------------+
+  |   common (shared package)   |
+  +-----------------------------+
+                |
+        +-------------------+        +-----------------+
+        | <<enum>>          |        | <<Serializable>>|
+        | AttendanceStatus  |        | AttendanceRecord|
+        |  - PRESENT        |<------>|  - status       |
+        |  - ABSENT         |  1  * |  - timestamp    |
+        +-------------------+        |  - recordedBy   |
+                ^                     +-----------------+
+                | 1                     ^
+                |                       |
+        +-------------------+           |
+        | <<Serializable>>  |           |
+        | StudentAttendance |-----------+
+        |  - studentId      |  records *
+        |  - records        |
+        +-------------------+
+
+  +------------------------------+
+  | <<Remote>>                   |
+  | AttendanceService (iface)    |      +-----------------------------+
+  |   +markAttendance(...)       |      | server package              |
+  |   +getAttendanceHistory(...) |      +-----------------------------+
+  |   +getAttendancePercentage()|               |
+  |   +getAllAttendanceRecords()|      +----------------------+
+  |   +ping(), +getServerName() |      | AttendanceDatabase  |
+  +------------------------------+      | - store: CHM<String,|
+                ^                        |   StudentBucket>    |
+                | implements            | +markAttendance(...) |
+        +----------------------+        | +getAttendanceHist..|
+        | AttendanceServiceImpl|<------>| +getAttendancePct.. |
+        |  <<UnicastRemote>>   |        | +getAllRecords()    |
+        +----------------------+        +----------------------+
+
+  +-----------------------------+
+  | client package              |
+  +-----------------------------+
+  +-------------------+    +----------------------+
+  | AttendanceClient |    |  AttendanceGUI       |
+  |  - stubRef        |--->|  (Swing JFrame)      |
+  +-------------------+    +----------------------+
+            ^                       ^
+            |   uses (RMI stub)    |
+            |                       |
+       +-----------------+   +--------------------+
+       | AttendanceService|<--+ ClientLauncher     |
+       +-----------------+   +--------------------+
+
+------------------------------------------------------------------------
+2. SEQUENCE DIAGRAM (mirrors sequence-diagram.puml)
+------------------------------------------------------------------------
+
+  Faculty A        GUI A         Client/Stub      Registry     Server          Database
+     |              |                |                |            |              |
+     |  click "Mark PRESENT"       |                |            |              |
+     |------------->|                |                |            |              |
+     |              | markAttendance |                |            |              |
+     |              |--------------->|                |            |              |
+     |              |                | lookup         |            |              |
+     |              |                |--------------->|            |              |
+     |              |                |<---------------|            |              |
+     |              |                |  RMI call:  markAttendance(...)          |
+     |              |                |----------------------------->|              |
+     |              |                |              |  bucket= computeIfAbsent    |
+     |              |                |              |------------------------->  |
+     |              |                |              |  writeLock(); records.add  |
+     |              |                |              |<-------------------------  |
+     |              |                |              |  ok                         |
+     |              |                |<-----------------------------|              |
+     |              | "Recorded Present ..."         |            |              |
+     |              |<---------------|                |            |              |
+     |              | appendOutput, setStatus         |            |              |
+     |<-------------|                |                |            |              |
+     |              |                |                |            |              |
+     |              | -- Concurrent request from Faculty B --      |              |
+     |              |                |  markAttendance(ABSENT)     |              |
+     |              |                |----------------------------->|              |
+     |              |                |              | same bucket; blocks on lock |
+     |              |                |              |  writeLock; records.add     |
+     |              |                |              |<-------------------------  |
+     |              |                |<-----------------------------|              |
+     |              |                | "Recorded Absent ..."        |              |
+     |              |                |              | [ReadWriteLock serialises    |
+     |              |                |              |  writers; readers stay      |
+     |              |                |              |  concurrent]                |
+
+------------------------------------------------------------------------
+3. FLOWCHART (mirrors flowchart.mmd)
+------------------------------------------------------------------------
+
+  +-------------------+
+  | ClientLauncher    |
+  |  .main            |
+  +---------+---------+
+            |
+            v
+  +-------------------+
+  | Read env          |
+  | (RMI_HOST/PORT)   |
+  +---------+---------+
+            |
+            v
+  +-------------------+         +----------------------+
+  | AttendanceClient  |-------->| Lookup registry      |
+  |  connect()        |  (RMI)  |  "AttendanceService" |
+  +---------+---------+         +----------------------+
+            |
+            v
+  +-------------------+
+  | Stub cached       |<-------+  on failure, reconnect
+  +---------+---------+        |  is attempted lazily
+            |                  |  by every button.
+            v                  |
+  +-------------------+        |
+  | AttendanceGUI     |--------+
+  |  (Swing JFrame)
+  +---------+---------+
+            |
+            v
+  +-------------------+        +-----------------------+
+  | User clicks       |------->| markAttendance        |
+  | button            |        | / getHistory          |
+  +---------+---------+        | / getPercentage       |
+            |                  | / getAllRecords       |
+            v                  +----------+------------+
+  +-------------------+                   |
+  | Worker thread     |<------------------+
+  | executes RMI call |
+  +---------+---------+
+            |
+            v
+  +-------------------+
+  | Swing EDT shows   |
+  | output / status   |
+  +-------------------+
+
+
+   --- Server side (parallel lifecycle) ---
+
+  +-------------------+
+  | ServerLauncher    |
+  |  .main            |
+  +---------+---------+
+            |
+            v
+  +-------------------+
+  | LocateRegistry    |
+  | .createRegistry() |
+  +---------+---------+
+            |
+            v
+  +-------------------+
+  | new               |
+  | AttendanceDatabase|
+  +---------+---------+
+            |
+            v
+  +-------------------+
+  | new               |
+  | AttendanceService |
+  | Impl + export     |
+  +---------+---------+
+            |
+            v
+  +-------------------+
+  | rebind            |
+  | "AttendanceService|
+  +---------+---------+
+            |
+            v
+  +-------------------+
+  | Server running;   |
+  | waiting for       |
+  | shutdown (Ctrl+C) |
+  +-------------------+
+
+============================================================================
+End of ASCII diagram pack.
+============================================================================

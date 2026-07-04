@@ -1,0 +1,38 @@
+@startuml SequenceDiagram
+
+title Sequence Diagram - Mark Attendance (Concurrent Clients)
+
+actor       FacultyA    as FA
+actor       FacultyB    as FB
+participant "AttendanceGUI\n(Client A)" as GUI_A
+participant "AttendanceGUI\n(Client B)" as GUI_B
+participant "AttendanceClient\n(stub)"      as STUB
+participant "RMI Registry"     as REG
+participant "AttendanceServiceImpl\n(server)" as SVC
+participant "AttendanceDatabase\n(ConcurrentHashMap)" as DB
+
+FA -> GUI_A : click "Mark PRESENT", id=CSE-001
+GUI_A -> STUB : markAttendance("CSE-001", PRESENT, "FA")
+STUB -> REG    : lookup("AttendanceService")
+REG --> STUB   : remote stub
+STUB -> SVC    : (RMI call) markAttendance(...)
+SVC -> DB      : bucket = computeIfAbsent("CSE-001")
+DB -> DB       : bucket.writeLock().lock()
+DB -> DB       : records.add(new AttendanceRecord(...))
+DB --> SVC     : ok
+SVC --> STUB   : "Recorded Present ..."
+STUB --> GUI_A  : confirmation string
+GUI_A -> GUI_A : appendOutput() / setStatus()
+
+== Concurrent request from a second faculty ==
+
+FB -> GUI_B : click "Mark ABSENT", id=CSE-001
+GUI_B -> STUB : markAttendance("CSE-001", ABSENT, "FB")
+STUB -> SVC   : (RMI call) markAttendance(...)
+SVC -> DB     : same bucket; blocks on writeLock
+note over DB  : ReadWriteLock ensures only one writer\nat a time; readers (history, percentage)\nproceed concurrently.
+DB --> SVC    : ok; records.add(...) completed
+SVC --> STUB  : "Recorded Absent ..."
+STUB --> GUI_B : confirmation string
+
+@enduml

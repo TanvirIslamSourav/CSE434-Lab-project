@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Ant build file for the Distributed Attendance Management System.
+
+    ant compile   -> build/classes
+    ant run-server
+    ant run-client
+    ant clean
+    ant dist      -> build/dist/AttendanceManagementSystem.zip
+-->
+<project name="AttendanceManagementSystem" default="compile" basedir=".">
+
+    <property name="src.dir"      location="." />
+    <property name="build.dir"    location="build" />
+    <property name="classes.dir"  location="${build.dir}/classes" />
+    <property name="dist.dir"     location="${build.dir}/dist" />
+
+    <target name="init">
+        <mkdir dir="${classes.dir}" />
+        <mkdir dir="${dist.dir}" />
+    </target>
+
+    <target name="compile" depends="init"
+            description="Compile every .java source into build/classes">
+        <javac srcdir="${src.dir}"
+               destdir="${classes.dir}"
+               encoding="UTF-8"
+               includeantruntime="false"
+               debug="true">
+            <src path="common" />
+            <src path="server" />
+            <src path="client" />
+            <src path="scripts" />
+        </javac>
+    </target>
+
+    <target name="run-server" depends="compile"
+            description="Launch the RMI server">
+        <java classname="com.attendance.server.ServerLauncher"
+              classpath="${classes.dir}"
+              fork="true" />
+    </target>
+
+    <target name="run-client" depends="compile"
+            description="Launch the Swing GUI client">
+        <java classname="com.attendance.client.ClientLauncher"
+              classpath="${classes.dir}"
+              fork="true" />
+    </target>
+
+    <target name="smoketest" depends="compile"
+            description="Run headless RMI smoke test">
+        <java classname="com.attendance.smoketest.SmokeTest"
+              classpath="${classes.dir}"
+              fork="true" />
+    </target>
+
+    <target name="dist" depends="compile"
+            description="Build a submission-ready ZIP archive">
+        <zip destfile="${dist.dir}/AttendanceManagementSystem.zip"
+             basedir="${src.dir}"
+             excludes="build/**, .git/**" />
+    </target>
+
+    <target name="clean" description="Remove generated artifacts">
+        <delete dir="${build.dir}" />
+    </target>
+
+</project>

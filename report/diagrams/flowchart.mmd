@@ -1,0 +1,49 @@
+flowchart TD
+    A([Start: ServerLauncher.main]) --> B[Create Logger config]
+    B --> C{Read RMI_PORT env var}
+    C -- valid --> D[Use parsed port]
+    C -- invalid --> E[Use default port 1099]
+    D --> F[Construct AttendanceServer]
+    E --> F
+    F --> G[server.start]
+    G --> H[LocateRegistry.createRegistry]
+    H --> I{Registry OK?}
+    I -- no, retry on 1099 --> J[createRegistry 1099]
+    I -- yes --> K[Continue]
+    J --> K
+    K --> L[Create AttendanceDatabase]
+    L --> M[Create AttendanceServiceImpl + export]
+    M --> N[registry.rebind 'AttendanceService']
+    N --> O[Print banner & Server is running]
+    O --> P[server.waitForShutdown]
+    P --> Q([JVM keeps running; RMI worker threads serve clients])
+
+    subgraph Client["Client GUI flow"]
+        R([Start: ClientLauncher.main]) --> S{Read RMI_HOST/PORT env}
+        S -- missing --> T[Prompt or use defaults]
+        S -- present --> U[Construct AttendanceClient]
+        T --> U
+        U --> V{connect OK?}
+        V -- yes --> W[stub cached]
+        V -- no --> X[Stub remains null; GUI will auto-retry]
+        W --> Y[Build AttendanceGUI on EDT]
+        X --> Y
+        Y --> Z[show frame]
+        Z --> AA{User clicks button}
+        AA -- Mark Present/Absent --> AB[worker thread -> markAttendance RMI call]
+        AA -- View History --> AC[worker thread -> getAttendanceHistory]
+        AA -- Percentage --> AD[worker thread -> getAttendancePercentage]
+        AA -- View All --> AE[worker thread -> getAllAttendanceRecords]
+        AA -- Reconnect --> AF[reconnect; refresh stub]
+        AB --> AG[appendOutput response; setStatus]
+        AC --> AG
+        AD --> AG
+        AE --> AG
+        AF --> AA
+        AG --> AA
+    end
+
+    Q -.serves.-> AB
+    Q -.serves.-> AC
+    Q -.serves.-> AD
+    Q -.serves.-> AE

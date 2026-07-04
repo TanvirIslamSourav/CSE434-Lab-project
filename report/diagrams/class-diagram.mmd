@@ -1,0 +1,104 @@
+classDiagram
+    direction TB
+
+    package common {
+        class AttendanceStatus {
+            <<enum>>
+            PRESENT
+            ABSENT
+            +getDisplayName() String
+            +fromString(String) AttendanceStatus
+        }
+
+        class AttendanceRecord {
+            <<Serializable>>
+            -status AttendanceStatus
+            -timestamp LocalDateTime
+            -recordedBy String
+            +getStatus() AttendanceStatus
+            +getTimestamp() LocalDateTime
+            +getRecordedBy() String
+        }
+
+        class StudentAttendance {
+            <<Serializable>>
+            -studentId String
+            -records List~AttendanceRecord~
+            +getRecords() List~AttendanceRecord~
+            +getPresentCount() long
+            +getAbsentCount() long
+            +getTotalCount() long
+            +getAttendancePercentage() double
+        }
+
+        class AttendanceService {
+            <<Remote Interface>>
+            <<interface>>
+            +RMI_NAME String
+            +markAttendance(String, AttendanceStatus, String) String
+            +getAttendanceHistory(String) StudentAttendance
+            +getAttendancePercentage(String) double
+            +getAllAttendanceRecords() List~StudentAttendance~
+            +ping() long
+            +getServerName() String
+        }
+    }
+
+    package server {
+        class AttendanceDatabase {
+            -store ConcurrentHashMap~String, StudentBucket~
+            +markAttendance(...) String
+            +getAttendanceHistory(...) StudentAttendance
+            +getAttendancePercentage(...) double
+            +getAllAttendanceRecords() List~StudentAttendance~
+        }
+
+        class AttendanceServiceImpl {
+            <<UnicastRemoteObject>>
+            -database AttendanceDatabase
+            -serverName String
+        }
+
+        class AttendanceServer {
+            -registry Registry
+            +start() void
+        }
+
+        class ServerLauncher {
+            <<main>>
+            +main(String[]) void
+        }
+    }
+
+    package client {
+        class AttendanceClient {
+            -stubRef AtomicReference~AttendanceService~
+            +reconnect() void
+            +markAttendance(...) String
+        }
+
+        class AttendanceGUI {
+            <<JFrame>>
+            +show() void
+        }
+
+        class ClientLauncher {
+            <<main>>
+            +main(String[]) void
+        }
+    }
+
+    AttendanceRecord --> AttendanceStatus
+    StudentAttendance "1" o-- "*" AttendanceRecord
+    AttendanceServiceImpl ..|> AttendanceService
+    AttendanceServiceImpl --> AttendanceDatabase
+    AttendanceDatabase ..> AttendanceRecord
+    AttendanceDatabase ..> StudentAttendance
+    AttendanceServer --> AttendanceServiceImpl
+    AttendanceServer --> AttendanceDatabase
+    ServerLauncher --> AttendanceServer
+
+    AttendanceClient --> AttendanceService
+    AttendanceGUI --> AttendanceClient
+    ClientLauncher --> AttendanceClient
+    ClientLauncher --> AttendanceGUI
